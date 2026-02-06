@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <title>Panel Viewer POC</title>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js"
+    }
+  }
+  </script>
+
+  <style>
+    :root {
+      --bg: #0f1115;
+      --card: #161922;
+      --muted: #8b90a0;
+      --border: #24283a;
+      --accent: #5b7cfa;
+      --text: #e6e8ee;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ---------- Upload State ---------- */
+
+    #upload-screen {
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px;
+      width: 360px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, .4);
+    }
+
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 18px;
+    }
+
+    .card p {
+      margin: 0 0 20px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    input[type="file"] {
+      width: 100%;
+      margin-bottom: 16px;
+      color: var(--muted);
+    }
+
+    button {
+      width: 100%;
+      height: 40px;
+      border-radius: 10px;
+      border: none;
+      font-weight: 500;
+      background: var(--accent);
+      color: white;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255, 255, 255, .3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    /* ---------- App Layout ---------- */
+
+    #app {
+      display: none;
+      height: 100vh;
+    }
+
+    #viewer {
+      flex: 1;
+      position: relative;
+    }
+
+    #sidebar {
+      width: 340px;
+      border-left: 1px solid var(--border);
+      background: var(--card);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      overflow-y: auto;
+    }
+
+    #sidebar h3 {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .16em;
+    }
+
+    .panel-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      background: rgba(255, 255, 255, 0.02);
+      display: grid;
+      gap: 10px;
+    }
+
+    .field {
+      display: grid;
+      gap: 4px;
+    }
+
+    .label {
+      font-size: 11px;
+      color: var(--muted);
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    .value {
+      font-size: 14px;
+      color: var(--text);
+      word-break: break-word;
+    }
+
+    .input,
+    select {
+      width: 100%;
+      height: 36px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0f1220;
+      color: var(--text);
+      padding: 0 10px;
+      font-size: 13px;
+      outline: none;
+    }
+
+    .actions {
+      display: grid;
+      gap: 8px;
+    }
+
+    .status-pill {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .results {
+      display: grid;
+      gap: 8px;
+      max-height: 220px;
+      overflow: auto;
+    }
+
+    .result-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      display: grid;
+      gap: 6px;
+      cursor: pointer;
+      transition: border-color .2s ease, background .2s ease;
+    }
+
+    .result-item:hover {
+      border-color: var(--accent);
+      background: rgba(91, 124, 250, 0.08);
+    }
+
+    .result-id {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .result-name {
+      font-size: 13px;
+      color: var(--text);
+    }
+
+    .muted {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .activity-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .activity-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+      background: rgba(255, 255, 255, 0.02);
+      display: grid;
+      gap: 4px;
+    }
+
+    .activity-meta {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .activity-status {
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .viewer-loading {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: rgba(15, 17, 21, 0.55);
+      z-index: 2;
+      color: var(--text);
+      font-size: 13px;
+      letter-spacing: 0.02em;
+    }
+
+    .viewer-loading.show {
+      display: flex;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- Upload Screen -->
+  <div id="upload-screen">
+    <div class="card">
+      <h2>Upload Revit File</h2>
+      <p>Proof of concept – panel detection & selection</p>
+
+      <input type="file" id="file" accept=".rvt" />
+      <button id="upload" disabled>
+        Upload
+      </button>
+    </div>
+  </div>
+
+  <!-- App -->
+  <div id="app">
+    <div id="viewer">
+      <div id="viewer-loading" class="viewer-loading">
+        <div class="spinner"></div>
+        <div id="viewer-loading-text">Processing RVT...</div>
+      </div>
+    </div>
+    <div id="sidebar">
+      <h3>Panel Explorer</h3>
+
+      <div class="panel-card">
+        <div class="field">
+          <div class="label">Search Panels</div>
+          <input id="panel-search" class="input" placeholder="Search by id or name" />
+        </div>
+        <div id="search-status" class="muted">Type to filter panels</div>
+        <div id="search-results" class="results"></div>
+      </div>
+
+      <div class="panel-card">
+        <div class="field">
+          <div class="label">Panel Id</div>
+          <div id="panel-id" class="value">--</div>
+        </div>
+        <div class="field">
+          <div class="label">Panel Name</div>
+          <div id="panel-name" class="value">--</div>
+        </div>
+        <div class="field">
+          <div class="label">Source</div>
+          <div id="panel-source" class="value">--</div>
+        </div>
+        <div class="field">
+          <div class="label">Status</div>
+          <select id="panel-status"></select>
+        </div>
+        <div class="field">
+          <div class="label">Updated By</div>
+          <input id="updated-by" class="input" placeholder="Name or initials" />
+        </div>
+        <div class="field">
+          <div class="label">Last Updated</div>
+          <div id="panel-updated-at" class="value">--</div>
+        </div>
+        <div class="field">
+          <div class="label">Activity Log</div>
+          <div id="panel-activity" class="activity-list">
+            <div class="muted">No activity yet</div>
+          </div>
+        </div>
+        <div class="actions">
+          <button id="save-status" disabled>Save Status</button>
+          <div id="save-state" class="status-pill">Select a panel to edit</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    const fileInput = document.getElementById('file');
+    const uploadBtn = document.getElementById('upload');
+    const uploadScreen = document.getElementById('upload-screen');
+    const app = document.getElementById('app');
+
+    fileInput.addEventListener('change', () => {
+      uploadBtn.disabled = !fileInput.files.length;
+    });
+
+    uploadBtn.addEventListener('click', async () => {
+      uploadBtn.disabled = true;
+      uploadBtn.innerHTML = `<div class="spinner"></div> Processing…`;
+
+      // simulate processing / parsing delay
+      await new Promise(r => setTimeout(r, 1200));
+
+      uploadScreen.style.display = 'none';
+      app.style.display = 'flex';
+
+      // expose file globally if app.js needs it
+      window.__UPLOADED_FILE__ = fileInput.files[0];
+    });
+  </script>
+
+  <script type="module" src="app.js"></script>
+</body>
+
+</html>
